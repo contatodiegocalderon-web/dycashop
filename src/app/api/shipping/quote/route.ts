@@ -19,6 +19,7 @@ import { isMissingSchemaColumnError } from "@/lib/schema-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 type QuoteItem = {
   category: string;
@@ -181,7 +182,10 @@ export async function POST(request: NextRequest) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Erro ao calcular frete";
+    const raw = e instanceof Error ? e.message : "Erro ao calcular frete";
+    const msg = /unexpected token|<!doctype|<html/i.test(raw)
+      ? "Não foi possível calcular o frete agora. Tente de novo."
+      : raw;
     const status = msg.includes("não configurado") ? 503 : 502;
     return NextResponse.json({ error: msg }, { status });
   }

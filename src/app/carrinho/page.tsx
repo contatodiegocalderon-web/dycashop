@@ -335,7 +335,9 @@ export default function CarrinhoPage() {
     setShowFieldErrors(true);
     const waDigits = normalizeCheckoutWaDigits(customerWhatsApp);
     const cepOk = (normalizeCepDigits(cep) ?? "").length === 8;
-    if (waDigits.length < 10 || !customerName.trim() || !cepOk) return;
+    if (waDigits.length < 10 || !customerName.trim() || !cepOk || !selectedShipping) {
+      return;
+    }
     void submitOrderToSeller(MEMBER_SELLER.phone, true);
   }
 
@@ -345,7 +347,7 @@ export default function CarrinhoPage() {
     setShowFieldErrors(true);
     const waDigits = normalizeCheckoutWaDigits(customerWhatsApp);
     const cepOk = (normalizeCepDigits(cep) ?? "").length === 8;
-    if (waDigits.length < 10 || !customerName.trim() || !cepOk) {
+    if (waDigits.length < 10 || !customerName.trim() || !cepOk || !selectedShipping) {
       return;
     }
     if (!WHATSAPP_SELLERS.length) {
@@ -357,7 +359,7 @@ export default function CarrinhoPage() {
       return WHATSAPP_SELLERS[0]!.phone;
     });
     setSellerModalOpen(true);
-  }, [lines.length, customerWhatsApp, customerName, cep]);
+  }, [lines.length, customerWhatsApp, customerName, cep, selectedShipping]);
 
   const closeSellerModal = useCallback(() => {
     if (!busy) setSellerModalOpen(false);
@@ -488,6 +490,10 @@ export default function CarrinhoPage() {
     const trimmedName = customerName.trim();
     if (!trimmedName) {
       setErr("Informe o seu nome para enviar o pedido.");
+      return;
+    }
+    if (!selectedShipping) {
+      setShowFieldErrors(true);
       return;
     }
 
@@ -1044,11 +1050,9 @@ export default function CarrinhoPage() {
                   onQuoteChange={setShippingQuote}
                   onSelectionChange={setSelectedShipping}
                 />
-                {mpCheckout &&
-                showFieldErrors &&
-                !selectedShipping ? (
+                {showFieldErrors && !selectedShipping ? (
                   <p className="mt-2 text-center text-xs text-red-500" role="alert">
-                    Este campo deve ser preenchido
+                    Escolha uma opção de frete
                   </p>
                 ) : null}
                 {mpCheckout &&

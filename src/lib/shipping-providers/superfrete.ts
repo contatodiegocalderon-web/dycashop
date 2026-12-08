@@ -12,7 +12,7 @@ import type {
 
 /** PAC, SEDEX, Mini Envios, Jadlog, Loggi e J&T (quando a conta tiver). */
 const SUPERFRETE_SERVICE_IDS = "1,2,17,3,31,33";
-const FETCH_TIMEOUT_MS = 15_000;
+const FETCH_TIMEOUT_MS = 40_000;
 
 type SuperfreteQuoteRow = {
   id?: number;
@@ -119,6 +119,18 @@ function rowToQuote(row: SuperfreteQuoteRow): PacSedexServiceQuote | null {
   };
 }
 
+function parseSuperfreteBody(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith("<")) {
+    throw new Error("SuperFrete indisponível no momento. Tente novamente.");
+  }
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    throw new Error("SuperFrete indisponível no momento. Tente novamente.");
+  }
+}
+
 function normalizeRows(data: unknown): SuperfreteQuoteRow[] {
   if (Array.isArray(data)) return data as SuperfreteQuoteRow[];
   if (data && typeof data === "object") {
@@ -176,7 +188,8 @@ export async function fetchSuperfretePacSedexQuote(
       signal: controller.signal,
     });
 
-    const data = (await res.json()) as unknown;
+    const raw = await res.text();
+    const data = parseSuperfreteBody(raw);
     if (!res.ok) {
       const msg =
         typeof data === "object" &&

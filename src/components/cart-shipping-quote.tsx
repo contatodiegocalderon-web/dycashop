@@ -221,7 +221,7 @@ export function CartShippingQuote({
       setLoading(true);
       setError(null);
       void (async () => {
-        const timeout = window.setTimeout(() => ac.abort(), 45_000);
+        const timeout = window.setTimeout(() => ac.abort(), 55_000);
         try {
           const res = await fetch("/api/shipping/quote", {
             method: "POST",
@@ -232,9 +232,15 @@ export function CartShippingQuote({
             }),
             signal: ac.signal,
           });
-          const data = (await res.json()) as ShippingQuotePayload & {
-            error?: string;
-          };
+          const raw = await res.text();
+          let data: ShippingQuotePayload & { error?: string };
+          try {
+            data = JSON.parse(raw) as ShippingQuotePayload & { error?: string };
+          } catch {
+            throw new Error(
+              "Não foi possível calcular o frete agora. Tente de novo."
+            );
+          }
           if (requestSeq.current !== seq) return;
           if (!res.ok) throw new Error(data.error ?? "Falha ao calcular frete");
           setQuote(data);
@@ -286,14 +292,13 @@ export function CartShippingQuote({
 
   useEffect(() => {
     if (!quote) return;
-    const priced = options.filter((o) => !o.priceOnRequest);
     if (!options.length) {
       setSelectedCode(null);
       return;
     }
     setSelectedCode((prev) => {
       if (prev && options.some((o) => o.code === prev)) return prev;
-      return (priced[0] ?? options[0]!).code;
+      return null;
     });
   }, [quote, options]);
 
