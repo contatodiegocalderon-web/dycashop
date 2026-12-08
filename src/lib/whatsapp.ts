@@ -60,8 +60,9 @@ export function buildOrderWhatsAppText(
 
   const quote = opts?.shippingQuote;
   const selected = opts?.selectedShipping ?? null;
-  const pac = quote && isShippingOption(quote.pac) ? quote.pac : null;
-  const sedex = quote && isShippingOption(quote.sedex) ? quote.sedex : null;
+  const listed =
+    quote?.options?.filter(isShippingOption) ??
+    [quote?.sedex, quote?.pac].filter(isShippingOption);
 
   const shippingLines: string[] = [];
   if (selected) {
@@ -69,13 +70,10 @@ export function buildOrderWhatsAppText(
       `*${selected.label} ${selected.priceFormatted}, ${selected.deliveryLabel}*`
     );
   } else {
-    if (sedex) {
+    for (const option of listed) {
       shippingLines.push(
-        `*SEDEX ${sedex.priceFormatted}, ${sedex.deliveryLabel}*`
+        `*${option.label} ${option.priceFormatted}, ${option.deliveryLabel}*`
       );
-    }
-    if (pac) {
-      shippingLines.push(`*PAC ${pac.priceFormatted}, ${pac.deliveryLabel}*`);
     }
   }
 

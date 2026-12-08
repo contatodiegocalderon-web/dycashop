@@ -78,6 +78,7 @@ function serializeService(q: PacSedexServiceQuote | null) {
   return {
     label: q.label,
     code: q.code,
+    carrier: q.carrier ?? "correios",
     price: q.price,
     priceFormatted: formatFreightMoneyBrl(q.price),
     originalPrice: q.originalPrice,
@@ -85,7 +86,7 @@ function serializeService(q: PacSedexServiceQuote | null) {
       ? formatFreightMoneyBrl(q.originalPrice)
       : undefined,
     deliveryDays: q.deliveryDays,
-    deliveryLabel: formatDeliveryDaysRange(q.deliveryDays),
+    deliveryLabel: formatDeliveryDaysRange(q.deliveryDays, q.deliveryMinDays),
   };
 }
 
@@ -171,6 +172,9 @@ export async function POST(request: NextRequest) {
         totalWeightGrams: totalGrams,
         totalWeightKg: weightKg,
         provider: quote.provider,
+        options: quote.services
+          .map((service) => serializeService(service))
+          .filter((service) => service && !("error" in service)),
         pac: serializeService(quote.pac),
         sedex: serializeService(quote.sedex),
       },

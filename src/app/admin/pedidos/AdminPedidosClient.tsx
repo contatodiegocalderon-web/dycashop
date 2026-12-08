@@ -6,6 +6,7 @@ import { normalizeWhatsappDigits } from "@/lib/whatsapp-normalize";
 import { useAdminAuth } from "@/contexts/admin-auth";
 import { totalsByCategoryFromOrderItems } from "@/lib/order-category-totals";
 import { plainShirtUnitPriceForGroup } from "@/lib/plain-shirt-lines";
+import { isKitsCategory } from "@/lib/kits-category";
 import { orderedProductSizes } from "@/lib/product-sizes";
 import type {
   CustomerSegment,
@@ -30,14 +31,19 @@ function adminThumbSrc(it: OrderItemRow): string {
 }
 
 function groupItems(items: OrderItemRow[]) {
+  const kits: OrderItemRow[] = [];
   const m = new Map<string, OrderItemRow[]>();
   for (const it of items) {
+    if (isKitsCategory(it.snapshot_category)) {
+      kits.push(it);
+      continue;
+    }
     const sz = it.snapshot_size?.trim() || "—";
     const list = m.get(sz) ?? [];
     list.push(it);
     m.set(sz, list);
   }
-  return m;
+  return { kits, bySize: m };
 }
 
 function waLinkFromDigits(raw: string | null | undefined): string | null {
@@ -579,7 +585,7 @@ export default function AdminPedidosClient() {
         {orders.map((order) => {
           const items = order.order_items ?? [];
           const categoryLines = aggregateByCategory(items);
-          const bySize = groupItems(items);
+          const { kits, bySize } = groupItems(items);
           const waHref = waLinkFromDigits(order.customer_whatsapp);
           const driveLocked = isDriveConfirmLocked(order);
           const driveRetry = parseDriveRetryFromOrder(order);
@@ -993,6 +999,46 @@ export default function AdminPedidosClient() {
                 </div>
               )}
 
+              {expandedOrders[order.id] && kits.length > 0 ? (
+                <div className="mb-4 last:mb-0">
+                  <ul className="grid gap-3 sm:grid-cols-2">
+                    {kits.map((it) => {
+                      const soldOut = orderItemHasStockConflict(
+                        it,
+                        stockConflict
+                      );
+                      return (
+                        <li
+                          key={it.id}
+                          className="flex gap-3 rounded-xl border border-stone-100 bg-stone-50/80 p-2"
+                        >
+                          <div className="relative h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-stone-200">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={adminThumbSrc(it)}
+                              alt=""
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            {soldOut ? (
+                              <span className="absolute inset-x-0 bottom-0 bg-red-700/95 px-0.5 py-0.5 text-center text-[9px] font-bold uppercase leading-tight tracking-wide text-white">
+                                esgotado
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="min-w-0 text-sm">
+                            <p className="font-medium text-stone-900">
+                              {it.snapshot_brand} — {it.snapshot_color}{" "}
+                              <span className="text-stone-500">×{it.quantity}</span>
+                            </p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : null}
               {expandedOrders[order.id] &&
                 orderedProductSizes(Array.from(bySize.keys())).map((size) => {
                   const list = bySize.get(size) ?? [];

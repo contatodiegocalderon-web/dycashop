@@ -9,6 +9,7 @@ import {
 } from "@/lib/cart-shipping-weight";
 import {
   isShippingOption,
+  type ShippingCarrierId,
   type ShippingQuoteOption,
   type ShippingQuotePayload,
 } from "@/lib/shipping-quote-types";
@@ -22,16 +23,74 @@ type Props = {
   checkoutMode?: "varejo" | "atacado";
 };
 
-function CorreiosLogo({ className }: { className?: string }) {
-  return (
-    <Image
-      src="/correios-logo.png"
-      alt="Correios"
-      width={72}
-      height={28}
-      className={`h-7 w-auto object-contain object-left ${className ?? ""}`}
-    />
-  );
+const EXCURSION_OPTION: ShippingQuoteOption = {
+  label: "TRANSPORTADORA/EXCURSÃO",
+  code: "excursao",
+  carrier: "truck",
+  price: 0,
+  priceFormatted: "A combinar",
+  priceOnRequest: true,
+  deliveryDays: 0,
+  deliveryLabel: "Combinar com a loja",
+};
+
+function CarrierMark({ carrier }: { carrier?: ShippingCarrierId }) {
+  if (carrier === "truck") {
+    return (
+      <span
+        className="flex h-8 w-12 shrink-0 items-center justify-center text-stone-100"
+        aria-hidden
+      >
+        <svg viewBox="0 0 48 28" className="h-6 w-9" fill="none">
+          <path
+            d="M3 7.5h22.5V20H3V7.5Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M25.5 12h7.2L38 17.2V20H25.5V12Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="12" cy="22.2" r="2.6" fill="currentColor" />
+          <circle cx="32.5" cy="22.2" r="2.6" fill="currentColor" />
+        </svg>
+      </span>
+    );
+  }
+
+  if (carrier === "jadlog" || carrier === "loggi" || carrier === "correios") {
+    const src =
+      carrier === "jadlog"
+        ? "/jadlog-logo.png"
+        : carrier === "loggi"
+          ? "/loggi-logo.png"
+          : "/correios-logo.png";
+    const alt =
+      carrier === "jadlog" ? "Jadlog" : carrier === "loggi" ? "Loggi" : "Correios";
+    return (
+      <span className="flex h-8 w-12 shrink-0 items-center justify-center rounded-md bg-white px-1">
+        <Image
+          src={src}
+          alt={alt}
+          width={72}
+          height={28}
+          className="h-6 w-auto object-contain"
+        />
+      </span>
+    );
+  }
+
+  if (carrier === "jt") {
+    return (
+      <span className="flex h-8 w-14 shrink-0 items-center justify-center rounded-md bg-white text-[11px] font-black tracking-tight text-red-600">
+        J&T
+      </span>
+    );
+  }
+
+  return <span className="w-2 shrink-0" aria-hidden />;
 }
 
 function ShippingOptionCard({
@@ -49,7 +108,7 @@ function ShippingOptionCard({
       role="radio"
       aria-checked={selected}
       onClick={onSelect}
-      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
+      className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
         selected
           ? "border-emerald-500/60 bg-emerald-950/25 ring-1 ring-emerald-500/30"
           : "border-white/15 bg-zinc-950/40 hover:border-white/25"
@@ -67,13 +126,34 @@ function ShippingOptionCard({
           <span className="h-2 w-2 rounded-full bg-white" />
         ) : null}
       </span>
-      <CorreiosLogo className="shrink-0" />
+      <CarrierMark carrier={option.carrier} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-stone-100">{option.label}</p>
-        <p className="text-xs text-stone-500">{option.deliveryLabel}</p>
+        {option.priceOnRequest ? (
+          <>
+            <p className="text-sm font-bold leading-none text-stone-100">
+              Excursão
+            </p>
+            <p className="mt-1 text-xs leading-none text-stone-400">
+              Transportadora
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-bold leading-tight text-stone-100">
+              {option.label}
+            </p>
+            <p className="mt-0.5 text-xs leading-tight text-stone-500">
+              {option.deliveryLabel}
+            </p>
+          </>
+        )}
       </div>
       <div className="shrink-0 text-right">
-        <p className="text-base font-bold text-emerald-400">
+        <p
+          className={`whitespace-nowrap font-bold text-emerald-400 ${
+            option.priceOnRequest ? "text-sm" : "text-base"
+          }`}
+        >
           {option.priceFormatted}
         </p>
         {option.originalPriceFormatted &&
@@ -141,7 +221,7 @@ export function CartShippingQuote({
       setLoading(true);
       setError(null);
       void (async () => {
-        const timeout = window.setTimeout(() => ac.abort(), 25_000);
+        const timeout = window.setTimeout(() => ac.abort(), 45_000);
         try {
           const res = await fetch("/api/shipping/quote", {
             method: "POST",
@@ -184,8 +264,17 @@ export function CartShippingQuote({
     };
   }, [cepDigits, itemsKey, weightItems]);
 
-  const pac = quote && isShippingOption(quote.pac) ? quote.pac : null;
-  const sedex = quote && isShippingOption(quote.sedex) ? quote.sedex : null;
+  const quotedOptions = useMemo(() => {
+    if (!quote) return [] as ShippingQuoteOption[];
+    const fromList = (quote.options ?? []).filter(isShippingOption);
+    if (fromList.length) return fromList;
+    return [quote.sedex, quote.pac].filter(isShippingOption);
+  }, [quote]);
+
+  const options = useMemo(
+    () => (quote ? [...quotedOptions, EXCURSION_OPTION] : []),
+    [quote, quotedOptions]
+  );
 
   const destinationLabel =
     quote?.destinationCity && quote?.destinationState
@@ -197,16 +286,16 @@ export function CartShippingQuote({
 
   useEffect(() => {
     if (!quote) return;
-    const options = [sedex, pac].filter(Boolean) as ShippingQuoteOption[];
+    const priced = options.filter((o) => !o.priceOnRequest);
     if (!options.length) {
       setSelectedCode(null);
       return;
     }
     setSelectedCode((prev) => {
       if (prev && options.some((o) => o.code === prev)) return prev;
-      return (sedex ?? pac ?? options[0]!).code;
+      return (priced[0] ?? options[0]!).code;
     });
-  }, [quote, pac, sedex]);
+  }, [quote, options]);
 
   useEffect(() => {
     if (!selectedCode) {
@@ -214,18 +303,15 @@ export function CartShippingQuote({
       return;
     }
     const opt =
-      pac?.code === selectedCode
-        ? pac
-        : sedex?.code === selectedCode
-          ? sedex
-          : null;
+      options.find((o) => o.code === selectedCode) ??
+      (selectedCode === EXCURSION_OPTION.code ? EXCURSION_OPTION : null);
     onSelectionChangeRef.current?.(opt);
-  }, [selectedCode, pac, sedex]);
+  }, [selectedCode, options]);
 
   if (!cepDigits) {
     return (
       <p className="mt-2 text-xs text-stone-500">
-        Informe o CEP para ver preço e prazo - PAC e SEDEX
+        Informe o CEP para ver as opções de frete
       </p>
     );
   }
@@ -240,15 +326,24 @@ export function CartShippingQuote({
 
   if (error) {
     return (
-      <p className="mt-3 rounded-lg border border-amber-900/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
-        {error}
-      </p>
+      <div className="mt-3 space-y-2">
+        <p className="rounded-lg border border-amber-900/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+          {error}
+        </p>
+        <div role="radiogroup">
+          <ShippingOptionCard
+            option={EXCURSION_OPTION}
+            selected={selectedCode === EXCURSION_OPTION.code}
+            onSelect={() => setSelectedCode(EXCURSION_OPTION.code)}
+          />
+        </div>
+      </div>
     );
   }
 
   if (!quote) return null;
 
-  if (!pac && !sedex) {
+  if (!options.length) {
     return (
       <p className="mt-3 text-xs text-stone-500">
         Frete indisponível para este CEP no momento.
@@ -258,20 +353,14 @@ export function CartShippingQuote({
 
   return (
     <div className="mt-3 space-y-2" aria-live="polite" role="radiogroup">
-      {sedex && (
+      {options.map((option) => (
         <ShippingOptionCard
-          option={sedex}
-          selected={selectedCode === sedex.code}
-          onSelect={() => setSelectedCode(sedex.code)}
+          key={option.code}
+          option={option}
+          selected={selectedCode === option.code}
+          onSelect={() => setSelectedCode(option.code)}
         />
-      )}
-      {pac && (
-        <ShippingOptionCard
-          option={pac}
-          selected={selectedCode === pac.code}
-          onSelect={() => setSelectedCode(pac.code)}
-        />
-      )}
+      ))}
       <div className="space-y-0.5 pt-0.5">
         {destinationLabel ? (
           <p className="text-xs font-semibold text-stone-400">{destinationLabel}</p>

@@ -41,6 +41,7 @@ function rowToQuote(row: MelhorEnvioQuoteRow): PacSedexServiceQuote | null {
     return {
       code: String(row.id ?? label),
       label,
+      carrier: "correios",
       price: 0,
       deliveryDays: 0,
       error: row.error,
@@ -60,6 +61,7 @@ function rowToQuote(row: MelhorEnvioQuoteRow): PacSedexServiceQuote | null {
     return {
       code: String(row.id ?? label),
       label,
+      carrier: "correios",
       price: 0,
       deliveryDays: 0,
       error: "Valor indisponível",
@@ -69,6 +71,7 @@ function rowToQuote(row: MelhorEnvioQuoteRow): PacSedexServiceQuote | null {
   return {
     code: String(row.id ?? label),
     label,
+    carrier: "correios",
     price,
     originalPrice:
       discount > 0 ? Math.round((price + discount) * 100) / 100 : undefined,
@@ -149,7 +152,10 @@ export async function fetchMelhorEnvioPacSedexQuote(
       throw new Error("Melhor Envio não retornou PAC/SEDEX para este CEP.");
     }
 
-    return { pac, sedex, provider: "melhorenvio" };
+    const services = [sedex, pac].filter(
+      (q): q is PacSedexServiceQuote => Boolean(q && !q.error && q.price > 0)
+    );
+    return { pac, sedex, services, provider: "melhorenvio" };
   } catch (e) {
     if (controller.signal.aborted) {
       throw new Error("Melhor Envio demorou para responder. Tente novamente.");

@@ -795,7 +795,7 @@ export default function CarrinhoPage() {
                                 if (!Number.isFinite(n)) return;
                                 setLineQuantity(line.productId, n);
                               }}
-                              className="h-7 w-8 border-0 bg-transparent p-0 text-center text-sm font-medium tabular-nums text-stone-100 outline-none focus:ring-0"
+                              className="h-7 w-10 border-0 bg-transparent p-0 text-center text-base font-medium tabular-nums text-stone-100 outline-none focus:ring-0"
                             />
                             <button
                               type="button"
@@ -887,7 +887,14 @@ export default function CarrinhoPage() {
                 categoryTotals={categoryTotals}
                 pricing={cartPricing}
                 shippingPrice={
-                  mpCheckout ? selectedShipping?.price ?? null : null
+                  mpCheckout && !selectedShipping?.priceOnRequest
+                    ? selectedShipping?.price ?? null
+                    : null
+                }
+                shippingNote={
+                  mpCheckout && selectedShipping?.priceOnRequest
+                    ? "A combinar"
+                    : null
                 }
               />
 
@@ -990,7 +997,7 @@ export default function CarrinhoPage() {
                 />
               </div>
 
-              <div className="max-w-xs">
+              <div className="max-w-sm">
                 <label
                   htmlFor="checkout-cep"
                   className="text-sm font-medium text-stone-300"

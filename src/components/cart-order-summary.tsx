@@ -11,12 +11,15 @@ type Props = {
   pricing: CartPricingSummary;
   /** Frete escolhido (varejo). Quando definido, aparece Frete + Total. */
   shippingPrice?: number | null;
+  /** Frete sem valor fechado, ex.: transportadora/excursão. */
+  shippingNote?: string | null;
 };
 
 export function CartOrderSummary({
   categoryTotals,
   pricing,
   shippingPrice = null,
+  shippingNote = null,
 }: Props) {
   const { totalPieces, subtotal, isWholesaleCart } = pricing;
 
@@ -54,24 +57,30 @@ export function CartOrderSummary({
             <span className="text-sm text-stone-400">Subtotal</span>
             <span
               className={`tabular-nums text-stone-100 ${
-                hasShipping ? "text-base font-medium" : "text-lg font-semibold"
+                hasShipping || shippingNote
+                  ? "text-base font-medium"
+                  : "text-lg font-semibold"
               }`}
             >
               {formatMoneyBrl(subtotal)}
             </span>
           </div>
-          {hasShipping && (
+          {(hasShipping || shippingNote) && (
             <>
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-sm text-stone-400">Frete</span>
                 <span className="text-base font-medium tabular-nums text-stone-100">
-                  {formatMoneyBrl(shippingPrice)}
+                  {shippingNote ?? formatMoneyBrl(shippingPrice ?? 0)}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-3 border-t border-white/[0.06] pt-2">
                 <span className="text-sm font-medium text-stone-200">Total</span>
                 <span className="text-lg font-semibold tabular-nums text-emerald-300">
-                  {formatMoneyBrl(totalWithShipping!)}
+                  {formatMoneyBrl(
+                    shippingNote && !hasShipping
+                      ? subtotal
+                      : (totalWithShipping ?? subtotal)
+                  )}
                 </span>
               </div>
             </>

@@ -58,6 +58,17 @@ export function isReadyMadeKitProduct(p: {
   return isKitsCategory(p.category);
 }
 
+/** Kit pronto não tem tamanho escolhido. O "M" do cadastro é só placeholder. */
+export function catalogProductSizeForOrder(p: {
+  source?: string | null;
+  category?: string | null;
+  drive_file_id?: string | null;
+  size?: string | null;
+}): string {
+  if (isReadyMadeKitProduct(p)) return "";
+  return String(p.size ?? "").trim();
+}
+
 export function isKitProduct(p: {
   source?: string | null;
   category?: string | null;

@@ -2,7 +2,7 @@
 
 export function requiredInputClass(invalid: boolean, extra = "") {
   const base =
-    "w-full rounded-lg bg-black/30 px-3 py-2 pr-10 text-sm text-stone-100 outline-none";
+    "w-full rounded-lg bg-black/30 px-3 py-2 pr-10 text-base text-stone-100 outline-none";
   const border = invalid
     ? "border border-red-500 focus:ring-2 focus:ring-red-500/30"
     : "border border-white/10 focus:ring-2 focus:ring-white/15";

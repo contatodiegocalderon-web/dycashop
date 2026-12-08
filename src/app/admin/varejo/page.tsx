@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { OrderDaySectionHeader } from "@/components/admin/order-day-section-header";
 import { useAdminAuth } from "@/contexts/admin-auth";
+import { isKitsCategory } from "@/lib/kits-category";
 import { orderItemImageUrl } from "@/lib/order-item-image-url";
 import { groupOrdersByLocalDay } from "@/lib/order-day-groups";
 import type { OrderItemRow, OrderRow } from "@/types";
@@ -65,7 +66,9 @@ function fmtCpf(cpf: string | undefined): string {
 function itemLabel(it: OrderItemRow): string {
   const brand = String(it.snapshot_brand ?? "").trim() || "—";
   const color = String(it.snapshot_color ?? "").trim();
-  const size = String(it.snapshot_size ?? "").trim();
+  const size = isKitsCategory(it.snapshot_category)
+    ? ""
+    : String(it.snapshot_size ?? "").trim();
   const parts = [brand];
   if (color) parts.push(color);
   if (size) parts.push(size);

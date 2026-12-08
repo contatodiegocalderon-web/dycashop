@@ -3,10 +3,15 @@ import {
   packageWeightKg,
 } from "./package-defaults";
 import { shippingUserAgent, superfreteConfig } from "./config";
-import type { PacSedexQuoteInput, PacSedexQuoteResult, PacSedexServiceQuote } from "./types";
+import type {
+  PacSedexQuoteInput,
+  PacSedexQuoteResult,
+  PacSedexServiceQuote,
+  ShippingCarrier,
+} from "./types";
 
-const SUPERFRETE_PAC_ID = 1;
-const SUPERFRETE_SEDEX_ID = 2;
+/** PAC, SEDEX, Mini Envios, Jadlog, Loggi e J&T (quando a conta tiver). */
+const SUPERFRETE_SERVICE_IDS = "1,2,17,3,31,33";
 const FETCH_TIMEOUT_MS = 15_000;
 
 type SuperfreteQuoteRow = {
@@ -23,6 +28,7 @@ type SuperfreteQuoteRow = {
   error?: string;
   has_error?: boolean;
   message?: string;
+  company?: { id?: number; name?: string };
 };
 
 function parseMoney(v: unknown): number {
@@ -41,46 +47,75 @@ function parseMoney(v: unknown): number {
   return 0;
 }
 
-function rowToQuote(
-  row: SuperfreteQuoteRow,
-  label: "PAC" | "SEDEX",
-  code: string
-): PacSedexServiceQuote | null {
-  if (row.has_error || row.error || row.message) {
-    return {
-      code,
-      label,
-      price: 0,
-      deliveryDays: 0,
-      error: row.error || row.message || "Indisponível",
-    };
+function serviceId(row: SuperfreteQuoteRow): number | null {
+  const id = row.id ?? row.service_id;
+  return typeof id === "number" && Number.isFinite(id) ? id : null;
+}
+
+function carrierOf(row: SuperfreteQuoteRow): ShippingCarrier {
+  const id = serviceId(row);
+  const companyId = row.company?.id;
+  const blob = `${row.company?.name ?? ""} ${row.name ?? ""}`.toLowerCase();
+  if (
+    companyId === 1 ||
+    id === 1 ||
+    id === 2 ||
+    id === 17 ||
+    blob.includes("correio")
+  ) {
+    return "correios";
   }
+  if (companyId === 2 || id === 3 || blob.includes("jadlog")) return "jadlog";
+  if (companyId === 14 || id === 31 || blob.includes("loggi")) return "loggi";
+  if (id === 33 || blob.includes("j&t") || blob.includes("j&amp;t")) return "jt";
+  return "other";
+}
+
+function labelOf(row: SuperfreteQuoteRow): string {
+  const id = serviceId(row);
+  if (id === 1) return "PAC";
+  if (id === 2) return "SEDEX";
+  if (id === 17) return "Mini Envios";
+  if (id === 3) return "Jadlog";
+  if (id === 33) return "J&T";
+  const raw = (row.name ?? "").trim();
+  if (!raw) return id === 31 ? "Loggi" : "Frete";
+  if (id === 31) {
+    const rest = raw.replace(/^loggi\s*/i, "").trim();
+    return rest ? `Loggi ${rest}` : "Loggi";
+  }
+  return raw;
+}
+
+function rowToQuote(row: SuperfreteQuoteRow): PacSedexServiceQuote | null {
+  const id = serviceId(row);
+  const code = id != null ? String(id) : (row.name ?? "frete");
+  const label = labelOf(row);
+  const carrier = carrierOf(row);
+  if (row.has_error || row.error) return null;
   const price = parseMoney(row.price);
   const discount = parseMoney(row.discount);
-  const days =
+  const maxDays =
     row.delivery_range?.max ??
-    row.delivery_range?.min ??
     row.delivery_time ??
     row.delivery_max ??
     row.delivery ??
     row.delivery_min ??
     0;
-  if (!Number.isFinite(price) || price <= 0) {
-    return {
-      code,
-      label,
-      price: 0,
-      deliveryDays: 0,
-      error: "Valor indisponível",
-    };
-  }
+  const minDays = row.delivery_range?.min ?? row.delivery_min;
+  if (!Number.isFinite(price) || price <= 0) return null;
   return {
     code,
     label,
+    carrier,
     price,
     originalPrice:
       discount > 0 ? Math.round((price + discount) * 100) / 100 : undefined,
-    deliveryDays: Math.max(1, Math.round(days)),
+    deliveryDays: Math.max(1, Math.round(maxDays || minDays || 1)),
+    deliveryMinDays:
+      minDays != null && Number.isFinite(minDays)
+        ? Math.max(1, Math.round(minDays))
+        : undefined,
   };
 }
 
@@ -109,7 +144,7 @@ export async function fetchSuperfretePacSedexQuote(
   const body = {
     from: { postal_code: origin },
     to: { postal_code: dest },
-    services: `${SUPERFRETE_PAC_ID},${SUPERFRETE_SEDEX_ID}`,
+    services: SUPERFRETE_SERVICE_IDS,
     options: {
       own_hand: false,
       receipt: false,
@@ -153,27 +188,21 @@ export async function fetchSuperfretePacSedexQuote(
       throw new Error(msg);
     }
 
-    const rows = normalizeRows(data);
-    let pac: PacSedexServiceQuote | null = null;
-    let sedex: PacSedexServiceQuote | null = null;
+    const services = normalizeRows(data)
+      .map(rowToQuote)
+      .filter((q): q is PacSedexServiceQuote => Boolean(q && q.price > 0))
+      .sort(
+        (a, b) => a.price - b.price || a.label.localeCompare(b.label, "pt-BR")
+      );
 
-    for (const row of rows) {
-      const id = row.service_id ?? row.id;
-      const name = row.name?.toUpperCase() ?? "";
-      if (id === SUPERFRETE_PAC_ID || name.includes("PAC")) {
-        pac = rowToQuote(row, "PAC", String(SUPERFRETE_PAC_ID));
-      } else if (id === SUPERFRETE_SEDEX_ID || name.includes("SEDEX")) {
-        sedex = rowToQuote(row, "SEDEX", String(SUPERFRETE_SEDEX_ID));
-      }
+    if (services.length === 0) {
+      throw new Error("SuperFrete não retornou frete para este CEP.");
     }
 
-    const pacOk = pac && !pac.error && pac.price > 0;
-    const sedexOk = sedex && !sedex.error && sedex.price > 0;
-    if (!pacOk && !sedexOk) {
-      throw new Error("SuperFrete não retornou PAC/SEDEX para este CEP.");
-    }
+    const pac = services.find((s) => s.code === "1") ?? null;
+    const sedex = services.find((s) => s.code === "2") ?? null;
 
-    return { pac, sedex, provider: "superfrete" };
+    return { pac, sedex, services, provider: "superfrete" };
   } catch (e) {
     if (controller.signal.aborted) {
       throw new Error("SuperFrete demorou para responder. Tente novamente.");

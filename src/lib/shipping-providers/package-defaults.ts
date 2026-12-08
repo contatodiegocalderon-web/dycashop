@@ -1,8 +1,8 @@
-/** Dimensões padrão de embalagem para streetwear (cm). */
+/** Envelope de camiseta usado na geração da etiqueta (cm). */
 export const DEFAULT_PACKAGE_CM = {
-  length: 25,
-  width: 20,
-  height: 12,
+  height: 2,
+  width: 32,
+  length: 40,
 } as const;
 
 export function packageWeightKg(weightKg: number): number {

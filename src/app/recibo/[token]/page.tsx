@@ -12,6 +12,7 @@ import {
 } from "@/lib/order-receipt";
 import { totalsByCategoryFromOrderItems } from "@/lib/order-category-totals";
 import { orderItemHasStockConflict } from "@/lib/order-stock-conflict";
+import { isKitsCategory } from "@/lib/kits-category";
 import { orderItemImageUrl } from "@/lib/order-item-image-url";
 import { orderedProductSizes } from "@/lib/product-sizes";
 import type { OrderItemRow, OrderStatus } from "@/types";
@@ -26,14 +27,19 @@ export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
 function groupItems(items: OrderItemRow[]) {
+  const kits: OrderItemRow[] = [];
   const m = new Map<string, OrderItemRow[]>();
   for (const it of items) {
+    if (isKitsCategory(it.snapshot_category)) {
+      kits.push(it);
+      continue;
+    }
     const sz = it.snapshot_size?.trim() || "—";
     const list = m.get(sz) ?? [];
     list.push(it);
     m.set(sz, list);
   }
-  return m;
+  return { kits, bySize: m };
 }
 
 function itemImageSrc(it: OrderItemRow): string {
@@ -81,7 +87,7 @@ export default async function ReciboPage({ params, searchParams }: Props) {
     order.display_number != null && order.display_number > 0
       ? order.display_number
       : await fetchOrderDisplayNumberPublic(order.id);
-  const bySize = groupItems(items);
+  const { kits, bySize } = groupItems(items);
   const categoryTotals = totalsByCategoryFromOrderItems(items);
   const varejoOnline = isVarejoOnlineOrder(order);
   const fromMpPaid = searchParams.paid === "1";
@@ -186,6 +192,52 @@ export default async function ReciboPage({ params, searchParams }: Props) {
           <p className="text-xs font-medium uppercase tracking-wide text-stone-500">
             Detalhe por produto
           </p>
+          {kits.length > 0 ? (
+            <section>
+              <ul className="space-y-3">
+                {kits.map((it) => {
+                  const soldOut = orderItemHasStockConflict(
+                    it,
+                    order.stock_conflict
+                  );
+                  return (
+                    <li
+                      key={it.id}
+                      className="flex gap-3 rounded-xl border border-white/[0.06] bg-zinc-900/40 p-3 ring-1 ring-white/[0.03]"
+                    >
+                      <div className="relative shrink-0">
+                        <ClickableImageThumb
+                          src={itemImageSrc(it)}
+                          driveFileId={it.snapshot_drive_file_id}
+                          label={`${it.snapshot_brand} — ${it.snapshot_color}`}
+                          className="relative h-24 w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-zinc-950"
+                          sizes="72px"
+                        />
+                        {soldOut ? (
+                          <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-red-700/95 px-0.5 py-0.5 text-center text-[10px] font-bold uppercase leading-tight tracking-wide text-white">
+                            esgotado
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="min-w-0 flex-1 py-0.5">
+                        <p className="font-medium text-stone-100">
+                          {it.snapshot_brand}{" "}
+                          <span className="text-stone-500">—</span>{" "}
+                          {it.snapshot_color}
+                        </p>
+                        <p className="mt-1 text-sm text-stone-500">
+                          Quantidade:{" "}
+                          <span className="tabular-nums text-stone-300">
+                            {it.quantity}
+                          </span>
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
           {orderedProductSizes(Array.from(bySize.keys())).map((size) => {
             const list = bySize.get(size) ?? [];
             if (!list.length) return null;

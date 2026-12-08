@@ -195,8 +195,13 @@ export async function fetchCorreiosPacSedexQuote(opts: {
   return { pac, sedex };
 }
 
-export function formatDeliveryDaysRange(days: number): string {
+export function formatDeliveryDaysRange(days: number, minDays?: number): string {
   const max = Math.max(1, Math.round(days));
+  const min =
+    minDays != null && Number.isFinite(minDays)
+      ? Math.max(1, Math.round(minDays))
+      : max;
+  if (min < max) return `${min} a ${max} dias úteis`;
   if (max === 1) return "Até 1 dia útil";
   return `Até ${max} dias úteis`;
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { notifyAdminsNewPendingOrder } from "@/lib/admin-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchOrderDisplayNumberPublic } from "@/lib/order-display-number";
+import { catalogProductSizeForOrder } from "@/lib/kits-category";
 import { productPublicImageUrl } from "@/lib/product-image-url";
 import { getClientIp, rateLimitAllow } from "@/lib/rate-limit-ip";
 import type { Product } from "@/types";
@@ -220,7 +221,7 @@ export async function POST(request: NextRequest) {
         snapshot_original_name: p.original_file_name,
         snapshot_brand: p.brand,
         snapshot_color: p.color,
-        snapshot_size: p.size,
+        snapshot_size: catalogProductSizeForOrder(p),
         snapshot_drive_file_id: p.drive_file_id,
         snapshot_category: cat,
       };

@@ -9,6 +9,7 @@ import {
 import { getCategoryPricingBatch } from "@/lib/category-showcase";
 import { fetchOrderDisplayNumberPublic } from "@/lib/order-display-number";
 import { createCheckoutPreference } from "@/lib/mercadopago";
+import { catalogProductSizeForOrder, isReadyMadeKitProduct } from "@/lib/kits-category";
 import { productPublicImageUrl } from "@/lib/product-image-url";
 import { getClientIp, rateLimitAllow } from "@/lib/rate-limit-ip";
 import { validateShippingAddress } from "@/lib/shipping-address";
@@ -332,7 +333,7 @@ export async function POST(request: NextRequest) {
           snapshot_original_name: p.original_file_name,
           snapshot_brand: p.brand,
           snapshot_color: p.color,
-          snapshot_size: p.size,
+          snapshot_size: catalogProductSizeForOrder(p),
           snapshot_drive_file_id: p.drive_file_id,
           snapshot_category: cat,
         };
@@ -369,10 +370,9 @@ export async function POST(request: NextRequest) {
       );
       const unitPrice = linePricing?.unitPrice ?? 0;
       return {
-        title: `${product.brand} ${product.color} (${product.size})`.slice(
-          0,
-          256
-        ),
+        title: `${product.brand} ${product.color}${
+          isReadyMadeKitProduct(product) ? "" : ` (${product.size})`
+        }`.slice(0, 256),
         quantity,
         unitPrice,
       };

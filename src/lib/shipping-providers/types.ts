@@ -1,18 +1,23 @@
 export type ShippingProviderId = "superfrete" | "melhorenvio";
 
+export type ShippingCarrier = "correios" | "jadlog" | "loggi" | "jt" | "other";
+
 export type PacSedexServiceQuote = {
   code: string;
-  label: "PAC" | "SEDEX";
+  label: string;
+  carrier?: ShippingCarrier;
   price: number;
   /** Preço antes de desconto da plataforma (quando disponível). */
   originalPrice?: number;
   deliveryDays: number;
+  deliveryMinDays?: number;
   error?: string;
 };
 
 export type PacSedexQuoteResult = {
   pac: PacSedexServiceQuote | null;
   sedex: PacSedexServiceQuote | null;
+  services: PacSedexServiceQuote[];
   provider: ShippingProviderId;
 };
 
