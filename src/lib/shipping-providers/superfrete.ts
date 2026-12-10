@@ -10,8 +10,16 @@ import type {
   ShippingCarrier,
 } from "./types";
 
-/** PAC, SEDEX, Mini Envios, Jadlog, Loggi e J&T (quando a conta tiver). */
-const SUPERFRETE_SERVICE_IDS = "1,2,17,3,31,33";
+/** PAC, SEDEX, Jadlog e Loggi. Mini Envios e J&T não cotam este pacote. */
+const SUPERFRETE_SERVICE_IDS = "1,2,3,31";
+
+function emptySuperfreteQuote(): PacSedexQuoteResult {
+  return { pac: null, sedex: null, services: [], provider: "superfrete" };
+}
+
+function isNoFreightResult(data: unknown): boolean {
+  return JSON.stringify(data ?? "").includes("freight.calculator.no_result");
+}
 const FETCH_TIMEOUT_MS = 40_000;
 
 type SuperfreteQuoteRow = {
@@ -156,7 +164,7 @@ export async function fetchSuperfretePacSedexQuote(
   const body = {
     from: { postal_code: origin },
     to: { postal_code: dest },
-    services: SUPERFRETE_SERVICE_IDS,
+    services: opts.serviceIds?.trim() || SUPERFRETE_SERVICE_IDS,
     options: {
       own_hand: false,
       receipt: false,
@@ -191,6 +199,9 @@ export async function fetchSuperfretePacSedexQuote(
     const raw = await res.text();
     const data = parseSuperfreteBody(raw);
     if (!res.ok) {
+      if (opts.allowEmpty && (res.status === 400 || isNoFreightResult(data))) {
+        return emptySuperfreteQuote();
+      }
       const msg =
         typeof data === "object" &&
         data &&
@@ -209,6 +220,7 @@ export async function fetchSuperfretePacSedexQuote(
       );
 
     if (services.length === 0) {
+      if (opts.allowEmpty) return emptySuperfreteQuote();
       throw new Error("SuperFrete não retornou frete para este CEP.");
     }
 

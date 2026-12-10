@@ -26,4 +26,8 @@ export type PacSedexQuoteInput = {
   destinationCep: string;
   weightKg: number;
   totalPieces: number;
+  /** IDs SuperFrete separados por vírgula. Vazio pede o conjunto padrão. */
+  serviceIds?: string;
+  /** Grupo sem cotação vira lista vazia em vez de erro. */
+  allowEmpty?: boolean;
 };

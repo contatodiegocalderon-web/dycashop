@@ -23,6 +23,8 @@ type Props = {
   checkoutMode?: "varejo" | "atacado";
 };
 
+const EXCURSION_MIN_PIECES = 5;
+
 const EXCURSION_OPTION: ShippingQuoteOption = {
   label: "TRANSPORTADORA/EXCURSÃO",
   code: "excursao",
@@ -200,6 +202,11 @@ export function CartShippingQuote({
       JSON.parse(itemsKey) as ReturnType<typeof cartLinesToWeightInput>,
     [itemsKey]
   );
+  const totalPieces = useMemo(
+    () => lines.reduce((sum, line) => sum + Math.max(0, line.quantity), 0),
+    [lines]
+  );
+  const showExcursion = totalPieces >= EXCURSION_MIN_PIECES;
 
   useEffect(() => {
     onQuoteChangeRef.current?.(quote);
@@ -220,6 +227,7 @@ export function CartShippingQuote({
     const timer = window.setTimeout(() => {
       setLoading(true);
       setError(null);
+      setQuote(null);
       void (async () => {
         const timeout = window.setTimeout(() => ac.abort(), 55_000);
         try {
@@ -246,17 +254,16 @@ export function CartShippingQuote({
           setQuote(data);
         } catch (e) {
           if (requestSeq.current !== seq) return;
-          if (e instanceof DOMException && e.name === "AbortError") {
-            setError(
-              "O cálculo demorou demais. Verifique o CEP e tente de novo."
-            );
-            setQuote(null);
-            setSelectedCode(null);
-            return;
-          }
+          const aborted = e instanceof DOMException && e.name === "AbortError";
           setQuote(null);
-          setError(e instanceof Error ? e.message : "Erro ao calcular frete");
           setSelectedCode(null);
+          setError(
+            aborted
+              ? "O cálculo demorou demais. Verifique o CEP e tente de novo."
+              : e instanceof Error
+                ? e.message
+                : "Erro ao calcular frete"
+          );
         } finally {
           window.clearTimeout(timeout);
           if (requestSeq.current === seq) setLoading(false);
@@ -277,10 +284,10 @@ export function CartShippingQuote({
     return [quote.sedex, quote.pac].filter(isShippingOption);
   }, [quote]);
 
-  const options = useMemo(
-    () => (quote ? [...quotedOptions, EXCURSION_OPTION] : []),
-    [quote, quotedOptions]
-  );
+  const options = useMemo(() => {
+    if (!quote) return [] as ShippingQuoteOption[];
+    return showExcursion ? [...quotedOptions, EXCURSION_OPTION] : quotedOptions;
+  }, [quote, quotedOptions, showExcursion]);
 
   const destinationLabel =
     quote?.destinationCity && quote?.destinationState
@@ -307,9 +314,7 @@ export function CartShippingQuote({
       onSelectionChangeRef.current?.(null);
       return;
     }
-    const opt =
-      options.find((o) => o.code === selectedCode) ??
-      (selectedCode === EXCURSION_OPTION.code ? EXCURSION_OPTION : null);
+    const opt = options.find((o) => o.code === selectedCode) ?? null;
     onSelectionChangeRef.current?.(opt);
   }, [selectedCode, options]);
 
@@ -321,11 +326,21 @@ export function CartShippingQuote({
     );
   }
 
-  if (loading) {
+  if (loading && !quote) {
     return (
-      <p className="mt-3 text-sm text-stone-400" aria-live="polite">
-        Calculando frete…
-      </p>
+      <div
+        className="mt-3 flex items-center gap-3 rounded-lg border border-stone-800 bg-stone-950/60 px-3 py-3"
+        aria-live="polite"
+        role="status"
+      >
+        <span
+          className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-stone-600 border-t-stone-200"
+          aria-hidden
+        />
+        <p className="text-sm text-stone-300">
+          Carregando opções de frete. Aguarde.
+        </p>
+      </div>
     );
   }
 
@@ -335,13 +350,15 @@ export function CartShippingQuote({
         <p className="rounded-lg border border-amber-900/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
           {error}
         </p>
-        <div role="radiogroup">
-          <ShippingOptionCard
-            option={EXCURSION_OPTION}
-            selected={selectedCode === EXCURSION_OPTION.code}
-            onSelect={() => setSelectedCode(EXCURSION_OPTION.code)}
-          />
-        </div>
+        {showExcursion ? (
+          <div role="radiogroup">
+            <ShippingOptionCard
+              option={EXCURSION_OPTION}
+              selected={selectedCode === EXCURSION_OPTION.code}
+              onSelect={() => setSelectedCode(EXCURSION_OPTION.code)}
+            />
+          </div>
+        ) : null}
       </div>
     );
   }

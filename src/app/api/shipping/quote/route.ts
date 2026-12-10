@@ -100,7 +100,12 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       cep?: string;
       items?: QuoteItem[];
+      group?: string;
     };
+    const group =
+      body.group === "express" || body.group === "correios"
+        ? body.group
+        : "all";
     const destCep = normalizeCepDigits(String(body.cep ?? ""));
     if (!destCep) {
       return NextResponse.json(
@@ -160,6 +165,9 @@ export async function POST(request: NextRequest) {
         destinationCep: destCep,
         weightKg,
         totalPieces,
+        serviceIds:
+          group === "express" ? "3,31" : group === "correios" ? "1,2" : "1,2,3,31",
+        allowEmpty: group === "express",
       }),
       lookupCepAddress(destCep),
     ]);

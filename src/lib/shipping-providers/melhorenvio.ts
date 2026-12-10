@@ -82,6 +82,13 @@ function rowToQuote(row: MelhorEnvioQuoteRow): PacSedexServiceQuote | null {
 export async function fetchMelhorEnvioPacSedexQuote(
   opts: PacSedexQuoteInput
 ): Promise<PacSedexQuoteResult> {
+  const asked = opts.serviceIds?.split(",").map((id) => id.trim()) ?? [];
+  const wantsCorreios =
+    asked.length === 0 || asked.some((id) => id === "1" || id === "2");
+  if (!wantsCorreios) {
+    return { pac: null, sedex: null, services: [], provider: "melhorenvio" };
+  }
+
   const { token, baseUrl } = melhorEnvioConfig();
   const origin = opts.originCep.replace(/\D/g, "");
   const dest = opts.destinationCep.replace(/\D/g, "");
