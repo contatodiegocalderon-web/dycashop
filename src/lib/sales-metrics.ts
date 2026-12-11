@@ -13,6 +13,9 @@ export type CategoryCostMap = Record<string, number>;
 export interface OrderSaleRow {
   id: string;
   sale_amount: number | null;
+  shipping_cost?: number | null;
+  sales_channel?: string | null;
+  checkout_channel?: string | null;
   sale_amount_by_category?:
     | Record<
         string,
@@ -25,6 +28,36 @@ export interface OrderSaleRow {
       >
     | null;
   customer_segment: string | null;
+}
+
+/** Metadados internos (sync Drive, lock) gravados no mesmo JSON do mapa de venda. */
+export function isInternalSaleMapKey(key: string): boolean {
+  return key.startsWith("_");
+}
+
+/** Pedido do checkout Mercado Pago / canal varejo. */
+export function isVarejoSiteOrder(order: {
+  sales_channel?: string | null;
+  checkout_channel?: string | null;
+}): boolean {
+  return (
+    order.checkout_channel === "VAREJO_MP" || order.sales_channel === "VAREJO"
+  );
+}
+
+/**
+ * Valor das peças, sem o frete cobrado no checkout.
+ * No varejo `sale_amount` grava subtotal + shipping_cost.
+ */
+export function merchandiseSaleAmount(order: {
+  sale_amount?: number | null;
+  shipping_cost?: number | null;
+}): number {
+  const sale = Number(order.sale_amount ?? 0);
+  if (!Number.isFinite(sale) || sale <= 0) return 0;
+  const ship = Number(order.shipping_cost ?? 0);
+  const deduct = Number.isFinite(ship) && ship > 0 ? ship : 0;
+  return Number(Math.max(0, sale - deduct).toFixed(2));
 }
 
 export interface OrderItemSaleRow {
@@ -75,7 +108,7 @@ function lineCost(it: OrderItemSaleRow, costs: CategoryCostMap): number {
   return it.quantity * unit;
 }
 
-/** Lucro do pedido = valor da venda − Σ (qtd × custo da categoria). */
+/** Lucro do pedido = valor das peças − Σ (qtd × custo da categoria). */
 export function profitForOrder(
   saleAmount: number,
   items: OrderItemSaleRow[],
@@ -174,11 +207,15 @@ export function aggregateSalesMetrics(
       o.sale_amount_by_category && typeof o.sale_amount_by_category === "object"
         ? o.sale_amount_by_category
         : null;
-    const hasExplicitCategorySale =
-      saleByCategory != null && Object.keys(saleByCategory).length > 0;
+    const categorySaleEntries = saleByCategory
+      ? Object.entries(saleByCategory).filter(
+          ([catLabel]) => !isInternalSaleMapKey(catLabel)
+        )
+      : [];
+    const hasExplicitCategorySale = categorySaleEntries.length > 0;
     const explicitRevenueByCategory: Record<string, number> = {};
     if (hasExplicitCategorySale) {
-      for (const [catLabel, raw] of Object.entries(saleByCategory!)) {
+      for (const [catLabel, raw] of categorySaleEntries) {
         const key = normalizeKey(catLabel);
         const qty = qtyByCategory[key] ?? 0;
         if (typeof raw === "number") {
@@ -200,7 +237,13 @@ export function aggregateSalesMetrics(
       (acc, n) => acc + Number(n || 0),
       0
     );
-    const orderRevenue = explicitOrderRevenue > 0 ? explicitOrderRevenue : sale;
+    const orderRevenue =
+      explicitOrderRevenue > 0
+        ? explicitOrderRevenue
+        : merchandiseSaleAmount({
+            sale_amount: sale,
+            shipping_cost: o.shipping_cost,
+          });
     let orderProfit = 0;
 
     for (const it of items) {

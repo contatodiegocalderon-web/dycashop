@@ -14,6 +14,9 @@ export type PaidOrderRow = {
   id: string;
   display_number?: number | null;
   sale_amount: number | null;
+  shipping_cost?: number | null;
+  sales_channel?: string | null;
+  checkout_channel?: string | null;
   sale_amount_by_category?: unknown;
   customer_segment: string | null;
   confirmed_by_staff_id?: string | null;
@@ -200,7 +203,7 @@ export async function fetchCrmProfilesByWhatsapp(
 
 /** Colunas usadas em métricas / histórico de vendas reais. */
 export const METRICS_ORDER_SELECT =
-  "id, display_number, sale_amount, sale_amount_by_category, customer_segment, confirmed_by_staff_id, requested_seller_name, confirmed_at";
+  "id, display_number, sale_amount, shipping_cost, sales_channel, checkout_channel, sale_amount_by_category, customer_segment, confirmed_by_staff_id, requested_seller_name, confirmed_at";
 
 /**
  * Pedidos para métricas: 1) pagina IDs por PK, 2) carrega linhas em lotes.

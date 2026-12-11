@@ -14,6 +14,11 @@ import {
   plainShirtLineFromGroup,
 } from "@/lib/plain-shirt-lines";
 import { groupOrdersByLocalDay } from "@/lib/order-day-groups";
+import {
+  isInternalSaleMapKey,
+  isVarejoSiteOrder,
+  merchandiseSaleAmount,
+} from "@/lib/sales-metrics";
 import type { OrderItemRow, OrderRow } from "@/types";
 
 type PeriodKey =
@@ -63,39 +68,47 @@ function normalizeKey(raw: string | null | undefined): string {
 function displayOrderAmount(order: OrderRow): number {
   const rawMap = order.sale_amount_by_category;
   const lines = aggregateByCategory(order.order_items ?? []);
-  const saleAmount = Number(order.sale_amount ?? 0);
+  const merchandise = merchandiseSaleAmount(order);
+  const saleAmount = merchandise;
+  const varejoOrShipped =
+    isVarejoSiteOrder(order) || Number(order.shipping_cost ?? 0) > 0;
 
-  if (!rawMap || typeof rawMap !== "object") {
+  const mapEntries =
+    rawMap && typeof rawMap === "object"
+      ? Object.entries(rawMap as Record<string, unknown>).filter(
+          ([key]) => !isInternalSaleMapKey(key)
+        )
+      : [];
+
+  if (mapEntries.length === 0) {
     // Legado sem mapa:
     // - alguns pedidos antigos gravaram total em `sale_amount`
     // - outros gravaram preço por peça
-    if (lines.length === 1 && lines[0] && lines[0].qty > 1 && saleAmount > 0) {
+    if (
+      !varejoOrShipped &&
+      lines.length === 1 &&
+      lines[0] &&
+      lines[0].qty > 1 &&
+      saleAmount > 0
+    ) {
       // Regra conservadora: só interpreta como preço por peça quando o valor é baixo.
       if (saleAmount <= 120) return Number((saleAmount * lines[0].qty).toFixed(2));
     }
     return Number(saleAmount.toFixed(2));
   }
-  const map = rawMap as Record<
-    string,
-    | number
-    | {
-        unit_price?: number;
-        total?: number;
-        qty?: number;
-      }
-  >;
   const qtyByCategory = new Map(lines.map((l) => [l.label, l.qty]));
 
   let sumFromStructured = 0;
-  for (const [cat, raw] of Object.entries(map)) {
+  for (const [cat, raw] of mapEntries) {
     if (typeof raw === "number") {
       // Legado: número = preço por peça da categoria.
       sumFromStructured += raw * (qtyByCategory.get(cat) ?? 0);
       continue;
     }
     if (raw && typeof raw === "object") {
-      const total = typeof raw.total === "number" ? raw.total : null;
-      const unit = typeof raw.unit_price === "number" ? raw.unit_price : null;
+      const row = raw as { total?: unknown; unit_price?: unknown };
+      const total = typeof row.total === "number" ? row.total : null;
+      const unit = typeof row.unit_price === "number" ? row.unit_price : null;
       if (total !== null) {
         sumFromStructured += total;
       } else if (unit !== null) {
@@ -107,7 +120,7 @@ function displayOrderAmount(order: OrderRow): number {
   if (sumFromStructured > 0) {
     if (saleAmount > 0) {
       // Compatibilidade: existem registros antigos em que o mapa foi salvo com semântica diferente.
-      // Quando divergir muito, prioriza `sale_amount` (total final do pedido).
+      // Quando divergir muito, prioriza o valor das peças em `sale_amount`.
       const diffStructured = Math.abs(sumFromStructured - saleAmount);
       const relDiff = diffStructured / Math.max(1, saleAmount);
       if (relDiff > 0.25) return Number(saleAmount.toFixed(2));
@@ -115,7 +128,14 @@ function displayOrderAmount(order: OrderRow): number {
     return Number(sumFromStructured.toFixed(2));
   }
 
-  if (saleAmount > 0 && lines.length === 1 && lines[0].qty > 1 && saleAmount <= 120) {
+  if (
+    !varejoOrShipped &&
+    saleAmount > 0 &&
+    lines.length === 1 &&
+    lines[0] &&
+    lines[0].qty > 1 &&
+    saleAmount <= 120
+  ) {
     return Number((saleAmount * lines[0].qty).toFixed(2));
   }
   return Number(saleAmount.toFixed(2));
@@ -144,6 +164,7 @@ function resolveOrderRevenueByCategory(order: OrderRow): Record<string, number> 
         }
     >;
     for (const [catLabel, raw] of Object.entries(map)) {
+      if (isInternalSaleMapKey(catLabel)) continue;
       const key = normalizeKey(catLabel);
       const qty = qtyByCategory[key] ?? 0;
       const label = labelByKey[key] ?? catLabel;
