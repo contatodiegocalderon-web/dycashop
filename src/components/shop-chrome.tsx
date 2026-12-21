@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { WholesaleVideoBubble } from "@/components/wholesale-video-bubble";
 
 /** Cabeçalho da loja + carrinho + rodapé só para clientes; `/admin` fica só com o painel. */
 export function ShopChrome({ children }: { children: ReactNode }) {
@@ -19,6 +20,7 @@ export function ShopChrome({ children }: { children: ReactNode }) {
       <SiteHeader />
       <main className="min-page flex-1">{children}</main>
       <SiteFooter />
+      <WholesaleVideoBubble />
     </>
   );
 }
