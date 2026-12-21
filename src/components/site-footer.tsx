@@ -18,7 +18,10 @@ const PAYMENT_LOGOS = [
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-white/[0.06] bg-[#0c0c0e]/90">
+    <footer
+      id="site-footer"
+      className="mt-auto border-t border-white/[0.06] bg-[#0c0c0e]/90"
+    >
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-5">
         <div className="flex flex-col gap-8 sm:flex-row sm:items-start sm:justify-between">
           <div>
